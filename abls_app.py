@@ -7,10 +7,11 @@ import os
 import sys
 import re
 from datetime import datetime
-from tkcalendar import DateEntry
+from tkcalendar import DateEntry as _DateEntry
 from tkinter import ttk
 from dateutil.relativedelta import relativedelta
 from functools import partial
+import calendar
 
 # ─────────────────────────────────────────────
 #  THEME & STYLE CONSTANTS
@@ -63,10 +64,15 @@ def get_month_in_letter(list_month_number):
     list_month_letter = []
 
     for i in list_month_number:
-        try:
-            list_month_letter.append(dict_month[str(i)])
-        except:
-            show_error("Mois incorrect")
+        i = i.strip()
+        if i not in dict_month:
+            raise ValueError(
+                "La liste des mois est incorrecte. "
+                "Veuillez saisir uniquement des nombres entre 1 et 12.\n"
+                "Exemple: 2,5,6,8"
+            )
+
+        list_month_letter.append(dict_month[i])
 
     return ", ".join(list_month_letter)
 
@@ -290,6 +296,18 @@ def make_date_range(parent, row, col=0, columnspan=4, padx=10, pady=(0,8)):
 
     return vars
 
+class DateEntryUp(_DateEntry):
+    """DateEntry dont le calendrier s'ouvre vers le haut."""
+    def drop_down(self):
+        super().drop_down()
+        if self._top_cal is not None and self._top_cal.winfo_exists():
+            # Position actuelle du widget
+            x = self.winfo_rootx()
+            y = self.winfo_rooty()
+            cal_height = self._top_cal.winfo_reqheight()
+            # Place le calendrier au-dessus du widget
+            self._top_cal.geometry(f"+{x}+{y - cal_height - 5}")
+
 def make_date_picker(parent, textvariable, row, col, width=220, padx=10, pady=(0, 8)):
     # Style ttk pour coller au thème sombre
     style = ttk.Style()
@@ -316,7 +334,7 @@ def make_date_picker(parent, textvariable, row, col, width=220, padx=10, pady=(0
     # wrapper.grid(row=row, column=col, padx=padx, pady=pady, sticky="ew")
     # wrapper.grid_propagate(False)
 
-    picker = DateEntry(
+    picker =  DateEntryUp(
         parent,
         textvariable=textvariable,
         date_pattern="dd/mm/yyyy",
@@ -529,7 +547,8 @@ class HabitationForm(BaseForm):
         if not self.pr_loc.get().strip():  errors.append("Prénom locataire requis")
         if not self.no_loc.get().strip():  errors.append("Nom locataire requis")
         if not self.nu_pi.get().strip():   errors.append("N° pièce locataire requis")
-        if(self.is_document_officiel == True and not self.nu_pi_bail.get().strip()): errors.append("N° pièce bailleur requis")
+        if not self.tb_adr.get("0.0", END).strip(): errors.append("Adresse requise")
+        if(self.is_document_officiel == False and not self.nu_pi_bail.get().strip()): errors.append("N° pièce bailleur requis")
         if not validate_date(self.da_de.get()):
             errors.append("Date délivrance invalide (jj/mm/aaaa)")
         if not validate_date(self.da_ef.get()):
@@ -705,8 +724,6 @@ class CommercialForm(BaseForm):
         r += 1
         self._btn_row(self, r, self._create, self._reset)
 
-        self._btn_row(self, r, self._create, self._reset)
-
     def _reset(self):
         for v in (self.cv_bail, self.cv_loc):
             v.set("M.")
@@ -731,6 +748,8 @@ class CommercialForm(BaseForm):
         if not self.pr_loc.get().strip():  errors.append("Prénom locataire requis")
         if not self.no_loc.get().strip():  errors.append("Nom locataire requis")
         if not self.nu_pi.get().strip():   errors.append("N° pièce locataire requis")
+        if not self.tb_adr_bien.get("0.0", END).strip(): errors.append("Adresse du local requise")
+        if not self.tb_adr_loc.get("0.0", END).strip(): errors.append("Adresse du locataire requise")
         if(self.is_document_officiel == False and not self.nu_pi_bail.get().strip()): errors.append("N° pièce bailleur requis")
         if not validate_date(self.da_de.get()):
             errors.append("Date délivrance invalide (jj/mm/aaaa)")
@@ -878,6 +897,7 @@ class GeranceForm(BaseForm):
         if not self.pr_bail.get().strip(): errors.append("Prénom requis")
         if not self.no_bail.get().strip(): errors.append("Nom requis")
         if not self.nu_pi.get().strip():   errors.append("N° pièce requis")
+        if not self.tb_adr.get("0.0", END).strip(): errors.append("Adresse requise")
         if not validate_date(self.da_de.get()):
             errors.append("Date délivrance invalide (jj/mm/aaaa)")
         if not validate_date(self.da_ef.get()):
@@ -982,6 +1002,7 @@ class ProcurationForm(BaseForm):
         if not self.pr_bail.get().strip(): errors.append("Prénom requis")
         if not self.no_bail.get().strip(): errors.append("Nom requis")
         if not self.nu_pi.get().strip():   errors.append("N° pièce requis")
+        if not self.tb_adr.get("0.0", END).strip(): errors.append("Adresse requise")
         if not validate_date(self.da_de.get()):
             errors.append("Date délivrance invalide (jj/mm/aaaa)")
         if not validate_date(self.da_crt.get()):
@@ -1083,12 +1104,14 @@ class MiseEnDemeureForm(BaseForm):
         if not self.no_loc.get().strip(): errors.append("Nom requis")
         if not self.mois_du.get().strip(): errors.append("Nombre de mois dû requis")
         if not self.mon_du.get().strip(): errors.append("Montant dû requis")
+        if not self.tb_adr.get("0.0", END).strip(): errors.append("Adresse requise")
+        if not self.li_mois_du.get("0.0", END).strip(): errors.append("Liste des mois dus requise")
         if not validate_date(self.da_crt.get()):
             errors.append("Date d'effet invalide (jj/mm/aaaa)")
         
         try:
-            montant_du = safe_int(self.mon_du.get(), "Montant")
-            mois_du     = safe_int(self.mois_du.get(), "Mois dus")
+            montant_du = safe_int(self.mon_du.get().strip(), "Montant")
+            mois_du     = safe_int(self.mois_du.get().strip(), "Mois dus")
         except ValueError as e:
             errors.append(str(e))
             montant_du = mois_du = 0
@@ -1118,6 +1141,8 @@ class MiseEnDemeureForm(BaseForm):
             show_success(f"Mise en demeure générée :\n{out}")
         except FileNotFoundError:
             show_error("Template 'mise_en_demeure_py.docx' introuvable dans le dossier de l'application.")
+        except ValueError as e:
+            show_error(str(e))
         except Exception as e:
             show_error(f"Erreur inattendue :\n{e}")
 
