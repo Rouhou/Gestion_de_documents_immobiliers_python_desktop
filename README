@@ -1,0 +1,14 @@
+pyinstaller ABLS_DOC.spec
+
+pyinstaller --noconfirm --onefile --windowed --name "ABLS_DOC" ^
+  --add-data "documents_references\Habitation_py.docx;." ^
+  --add-data "documents_references\commercial_py.docx;." ^
+  --add-data "documents_references\gerance_py.docx;." ^
+  --add-data "documents_references\procuration_py.docx;." ^
+  --add-data "documents_references\habitation_anonyme_py.docx;." ^
+  --add-data "documents_references\commercial_anonyme_py.docx;." ^
+  --add-data "documents_references\mise_en_demeure_py.docx;." ^
+  abls_app.py
+
+pyinstaller --noconfirm --onefile --windowed --name "ABLS DOCUMENTS" --icon ".\icones\img1.ico" ^
+--collect-data "babel" --collect-data "tkcalendar" abls_app.py

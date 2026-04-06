@@ -4,6 +4,7 @@ from docxtpl import DocxTemplate
 from docx.opc.exceptions import PackageNotFoundError
 from num2words import num2words as nw
 import os
+import sys
 import re
 from datetime import datetime
 from tkcalendar import DateEntry
@@ -40,59 +41,34 @@ ctk.set_default_color_theme("dark-blue")
 # ─────────────────────────────────────────────
 #  UTILITY HELPERS
 # ─────────────────────────────────────────────
-def make_date_picker(parent, textvariable, row, col, width=220, padx=10, pady=(0, 8)):
-    # Style ttk pour coller au thème sombre
-    style = ttk.Style()
-    style.theme_use("clam")
-    style.configure(
-        "Custom.DateEntry",
-        fieldbackground=CARD_BG,
-        background=CARD_BG,
-        foreground=TEXT_PRIMARY,
-        arrowcolor=ACCENT,
-        bordercolor=CARD_BG,
-        lightcolor=CARD_BG,
-        darkcolor=CARD_BG,
-        insertcolor=TEXT_PRIMARY,
-        font=ENTRY_FONT,
-        relief="flat",
-    )
 
-    make_entry(parent, textvariable, row, col, padx=padx, pady=pady, placeholder="ex: Fatou")
+def get_month_in_letter(list_month_number):
+    list_month_number = list_month_number.split(",")
 
-    # wrapper = ctk.CTkFrame(parent, fg_color=CARD_BG,
-    #                        corner_radius=8, width=width,
-    #                        border_width=1, border_color=BORDER_COLOR)
-    # wrapper.grid(row=row, column=col, padx=padx, pady=pady, sticky="ew")
-    # wrapper.grid_propagate(False)
+    dict_month = {
+        "1": "Janvier",
+        "2": "Février",
+        "3": "Mars",
+        "4": "Avril",
+        "5": "Mai",
+        "6": "Juin",
+        "7": "Juillet",
+        "8": "Août",
+        "9": "Septembre",
+        "10": "Octobre",
+        "11": "Novembre",
+        "12": "Décembre"
+    }
 
-    picker = DateEntry(
-        parent,
-        textvariable=textvariable,
-        date_pattern="dd/mm/yyyy",
-        style="Custom.DateEntry",
-        # Calendrier déroulant
-        background=PANEL_BG,
-        foreground=TEXT_PRIMARY,
-        selectbackground=ACCENT,
-        selectforeground=DARK_BG,
-        normalbackground=CARD_BG,
-        normalforeground=TEXT_PRIMARY,
-        weekendbackground=CARD_BG,
-        weekendforeground=ACCENT,
-        headersbackground=PANEL_BG,
-        headersforeground=ACCENT,
-        othermonthbackground=DARK_BG,
-        othermonthforeground=BORDER_COLOR,
-        othermonthwebackground=DARK_BG,
-        othermonthweforeground=BORDER_COLOR,
-        borderwidth=1,
-        font=ENTRY_FONT,
-        width=width // 10
-    )
-    picker.grid(row=row, column=col, padx=padx, pady=pady, sticky="ew", ipady=4)
-    # picker.place(x=4, y=0, relwidth=1, relheight=1)
-    return picker
+    list_month_letter = []
+
+    for i in list_month_number:
+        try:
+            list_month_letter.append(dict_month[str(i)])
+        except:
+            show_error("Mois incorrect")
+
+    return ", ".join(list_month_letter)
 
 def validate_date(date_str):
     """Accepts dd/mm/yyyy or dd-mm-yyyy."""
@@ -122,27 +98,51 @@ def safe_int(value, field_name):
         raise ValueError(f"'{field_name}' doit être un nombre entier valide.")
 
 def get_template_path(filename):
-    script_dir = os.path.dirname(os.path.realpath(__file__))
-    return os.path.join(script_dir, "documents_references", filename)
+    if getattr(sys, 'frozen', False):
+        # Mode exe : PyInstaller extrait les fichiers dans _MEIPASS
+        base_dir = sys._MEIPASS
+    else:
+        # Mode script normal
+        base_dir = os.path.dirname(os.path.realpath(__file__))
+    return os.path.join(base_dir,"documents_references", filename)
 
-
-def save_document(doc, prenom, nom, prefix):
+def save_document(doc, prenom, nom, prefix, type_doc):
     # Chemin du Bureau de l'utilisateur courant
     desktop = os.path.join(os.path.expanduser("~"), "Desktop")
     
     # Dossier "Contrat" sur le Bureau
-    contrat_dir = os.path.join(desktop, "Contrat")
+    document_dir = os.path.join(desktop, "Documents générés")
     
     # Créer le dossier s'il n'existe pas
-    if not os.path.exists(contrat_dir):
-        os.makedirs(contrat_dir)
+    if not os.path.exists(document_dir):
+        os.makedirs(document_dir)
+    
+    if(type_doc == "HO"):
+        type_doc_dir = os.path.join(document_dir, "Contrats habitations")
+    elif(type_doc == "CO"):
+        type_doc_dir = os.path.join(document_dir, "Contrats commercials")
+    elif(type_doc == "HA"):
+        type_doc_dir = os.path.join(document_dir, "Contrats habitations anonymes")
+    elif(type_doc == "CA"):
+        type_doc_dir = os.path.join(document_dir, "Contrats commercials anonymes")
+    elif(type_doc == "MED"):
+        type_doc_dir = os.path.join(document_dir, "Mises en demeure")
+    elif(type_doc == "PO"):
+        type_doc_dir = os.path.join(document_dir, "Procurations")
+    elif(type_doc == "MG"):
+        type_doc_dir = os.path.join(document_dir, "Mandats gerances")
+    else:
+        show_error("Type document inexistant")
+
+    if not os.path.exists(type_doc_dir):
+        os.makedirs(type_doc_dir)
     
     # Date et heure actuelle
     now = datetime.now()
     date_str = now.strftime("%Y-%m-%d_%H-%M-%S")  # format: 2026-03-30_14-25-10
     
     # Chemin complet du fichier avec date et heure
-    output_file = os.path.join(contrat_dir, f"{prefix}_{prenom}_{nom}_{date_str}.docx")
+    output_file = os.path.join(type_doc_dir, f"{prefix}_{prenom}_{nom}_{date_str}.docx")
     
     # Sauvegarder le document
     doc.save(output_file)
@@ -157,6 +157,7 @@ def set_first_letter_uppercase(chaine):
     mots = chaine.split()
     mots_maj = [mot.capitalize() for mot in mots]
     return " ".join(mots_maj)
+
 # ─────────────────────────────────────────────
 #  REUSABLE WIDGET FACTORY
 # ─────────────────────────────────────────────
@@ -210,43 +211,6 @@ def make_section_header(parent, text, row, col, columnspan=4):
     lbl.grid(row=row+1, column=col, columnspan=columnspan,
              padx=10, pady=(0, 6), sticky="w")
     return row + 2   # returns next available row
-
-def show_success(msg):
-    messagebox.showinfo("Succès", msg)
-
-def show_error(msg):
-    messagebox.showerror("Erreur", msg)
-
-
-# ─────────────────────────────────────────────
-#  BASE FORM CLASS
-# ─────────────────────────────────────────────
-class BaseForm(ctk.CTkScrollableFrame):
-    def __init__(self, master, **kwargs):
-        super().__init__(master, fg_color=DARK_BG,
-                         scrollbar_button_color=ACCENT,
-                         scrollbar_button_hover_color=ACCENT_HOVER,
-                         **kwargs)
-        self.columnconfigure((0, 1, 2, 3), weight=1)
-
-    def _btn_row(self, parent, row, on_validate, on_reset):
-        btn_frame = ctk.CTkFrame(parent, fg_color="transparent")
-        btn_frame.grid(row=row, column=0, columnspan=4,
-                       padx=10, pady=24, sticky="ew")
-        btn_frame.columnconfigure((0, 1, 2), weight=1)
-
-        ctk.CTkButton(btn_frame, text="Valider", command=on_validate,
-                      font=BTN_FONT, fg_color=ACCENT, hover_color=ACCENT_HOVER,
-                      text_color=DARK_BG, corner_radius=10,
-                      height=42).grid(row=0, column=0, padx=8, sticky="ew")
-
-        ctk.CTkButton(btn_frame, text="Réinitialiser", command=on_reset,
-                      font=BTN_FONT, fg_color=CARD_BG, hover_color=BORDER_COLOR,
-                      text_color=TEXT_PRIMARY, corner_radius=10,
-                      height=42, border_width=1,
-                      border_color=BORDER_COLOR).grid(row=0, column=2, padx=8, sticky="ew")
-
-
 
 def make_date_range(parent, row, col=0, columnspan=4, padx=10, pady=(0,8)):
     """
@@ -326,6 +290,96 @@ def make_date_range(parent, row, col=0, columnspan=4, padx=10, pady=(0,8)):
 
     return vars
 
+def make_date_picker(parent, textvariable, row, col, width=220, padx=10, pady=(0, 8)):
+    # Style ttk pour coller au thème sombre
+    style = ttk.Style()
+    style.theme_use("clam")
+    style.configure(
+        "Custom.DateEntry",
+        fieldbackground=CARD_BG,
+        background=CARD_BG,
+        foreground=TEXT_PRIMARY,
+        arrowcolor=ACCENT,
+        bordercolor=CARD_BG,
+        lightcolor=CARD_BG,
+        darkcolor=CARD_BG,
+        insertcolor=TEXT_PRIMARY,
+        font=ENTRY_FONT,
+        relief="flat",
+    )
+
+    make_entry(parent, textvariable, row, col, padx=padx, pady=pady, placeholder="ex: Fatou")
+
+    # wrapper = ctk.CTkFrame(parent, fg_color=CARD_BG,
+    #                        corner_radius=8, width=width,
+    #                        border_width=1, border_color=BORDER_COLOR)
+    # wrapper.grid(row=row, column=col, padx=padx, pady=pady, sticky="ew")
+    # wrapper.grid_propagate(False)
+
+    picker = DateEntry(
+        parent,
+        textvariable=textvariable,
+        date_pattern="dd/mm/yyyy",
+        style="Custom.DateEntry",
+        # Calendrier déroulant
+        background=PANEL_BG,
+        foreground=TEXT_PRIMARY,
+        selectbackground=ACCENT,
+        selectforeground=DARK_BG,
+        normalbackground=CARD_BG,
+        normalforeground=TEXT_PRIMARY,
+        weekendbackground=CARD_BG,
+        weekendforeground=ACCENT,
+        headersbackground=PANEL_BG,
+        headersforeground=ACCENT,
+        othermonthbackground=DARK_BG,
+        othermonthforeground=BORDER_COLOR,
+        othermonthwebackground=DARK_BG,
+        othermonthweforeground=BORDER_COLOR,
+        borderwidth=1,
+        font=ENTRY_FONT,
+        width=width // 10
+    )
+    picker.grid(row=row, column=col, padx=padx, pady=pady, sticky="ew", ipady=4)
+    # picker.place(x=4, y=0, relwidth=1, relheight=1)
+    return picker
+
+def show_success(msg):
+    messagebox.showinfo("Succès", msg)
+
+def show_error(msg):
+    messagebox.showerror("Erreur", msg)
+
+
+# ─────────────────────────────────────────────
+#  BASE FORM CLASS
+# ─────────────────────────────────────────────
+class BaseForm(ctk.CTkScrollableFrame):
+    def __init__(self, master, **kwargs):
+        super().__init__(master, fg_color=DARK_BG,
+                         scrollbar_button_color=ACCENT,
+                         scrollbar_button_hover_color=ACCENT_HOVER,
+                         **kwargs)
+        self.columnconfigure((0, 1, 2, 3), weight=1)
+
+    def _btn_row(self, parent, row, on_validate, on_reset):
+        btn_frame = ctk.CTkFrame(parent, fg_color="transparent")
+        btn_frame.grid(row=row, column=0, columnspan=4,
+                       padx=10, pady=24, sticky="ew")
+        btn_frame.columnconfigure((0, 1, 2), weight=1)
+
+        ctk.CTkButton(btn_frame, text="Valider", command=on_validate,
+                      font=BTN_FONT, fg_color=ACCENT, hover_color=ACCENT_HOVER,
+                      text_color=DARK_BG, corner_radius=10,
+                      height=42).grid(row=0, column=0, padx=8, sticky="ew")
+
+        ctk.CTkButton(btn_frame, text="Réinitialiser", command=on_reset,
+                      font=BTN_FONT, fg_color=CARD_BG, hover_color=BORDER_COLOR,
+                      text_color=TEXT_PRIMARY, corner_radius=10,
+                      height=42, border_width=1,
+                      border_color=BORDER_COLOR).grid(row=0, column=2, padx=8, sticky="ew")
+
+
 # ─────────────────────────────────────────────
 #  1. CONTRAT HABITATION
 # ─────────────────────────────────────────────
@@ -364,7 +418,7 @@ class HabitationForm(BaseForm):
             r += 1
             make_combo(self, self.ty_pi_bail, ["CNI", "PASSEPORT"], r, 0)
             make_entry(self, self.nu_pi_bail, r, 1, placeholder="Numéro de la pièce")
-            make_entry(self, self.da_de_bail, r, 2, placeholder="jj/mm/aaaa")
+            make_date_picker(self, self.da_de_bail, r, 2)
             r += 1
 
         # ── Locataire ─────────────────────────────────
@@ -415,7 +469,7 @@ class HabitationForm(BaseForm):
         r += 1
         make_entry(self, self.mo_mm,  r, 0, placeholder="ex: 75000")
         make_entry(self, self.mo_iav, r, 1, placeholder="ex: 3")
-        make_combo(self, self.ni_lo, ["rez-de-chaussée", "1er étage", "2em étage", "3em étage", "4em étage"], r, 2)
+        make_combo(self, self.ni_lo, ["rez-de-chaussée", "1er étage", "2ème étage", "3ème étage", "4em étage"], r, 2)
         r += 1
 
         # make_label(self, "Date de début", r, 0)
@@ -474,7 +528,8 @@ class HabitationForm(BaseForm):
         if not self.no_bail.get().strip(): errors.append("Nom bailleur requis")
         if not self.pr_loc.get().strip():  errors.append("Prénom locataire requis")
         if not self.no_loc.get().strip():  errors.append("Nom locataire requis")
-        if not self.nu_pi.get().strip():   errors.append("N° pièce requis")
+        if not self.nu_pi.get().strip():   errors.append("N° pièce locataire requis")
+        if(self.is_document_officiel == True and not self.nu_pi_bail.get().strip()): errors.append("N° pièce bailleur requis")
         if not validate_date(self.da_de.get()):
             errors.append("Date délivrance invalide (jj/mm/aaaa)")
         if not validate_date(self.da_ef.get()):
@@ -483,7 +538,6 @@ class HabitationForm(BaseForm):
         try:
             montant_mensuel = safe_int(self.mo_mm.get(), "Montant mensuel")
             mois_avance     = safe_int(self.mo_iav.get(), "Mois d'avance")
-            duree           = safe_int(self.du_co.get(),  "Durée du contrat")
             montant_avance  = montant_mensuel * mois_avance
         except ValueError as e:
             errors.append(str(e))
@@ -494,8 +548,10 @@ class HabitationForm(BaseForm):
             return
 
         try:
-            tpl = get_template_path("Habitation_py.docx")
-            doc = DocxTemplate(tpl)
+            if(self.is_document_officiel == True):
+                doc = DocxTemplate(get_template_path("Habitation_py.docx"))
+            else:
+                doc = DocxTemplate(get_template_path("Habitation_anonyme_py.docx"))
             context = {
                 "civilite_bail": self.cv_bail.get(),
                 "prenom_bail":   set_first_letter_uppercase(self.pr_bail.get().strip().title()),
@@ -525,13 +581,17 @@ class HabitationForm(BaseForm):
             }
 
             if(self.is_document_officiel == False):
-                context["type_piece_bail"] = self.ty_pi_bail.get().strip(),
-                context["num_piece_bail"] = self.nu_pi_bail.get().strip(),
-                context["date_delivrance_bail"] = self.da_de_bail.get().strip(),
+                context["type_piece_bail"] = self.ty_pi_bail.get()
+                context["num_piece_bail"] = self.nu_pi_bail.get().strip()
+                context["date_delivrance_bail"] = self.da_de_bail.get().strip()
 
             doc.render(context)
-            out = save_document(doc, self.pr_loc.get().strip(),
-                                self.no_loc.get().strip(), "Habitation")
+            if(self.is_document_officiel == True):
+                out = save_document(doc, self.pr_loc.get().strip(),
+                                self.no_loc.get().strip(), "Habitation", "HO")
+            else:
+                out = save_document(doc, self.pr_loc.get().strip(),
+                                self.no_loc.get().strip(), "Habitation", "HA")
             
             show_success(f"Contrat d'habitation généré :\n{out}")
             # self._reset()
@@ -539,7 +599,6 @@ class HabitationForm(BaseForm):
             show_error("Template 'Habitation_py.docx' introuvable dans le dossier de l'application.")
         except Exception as e:
             show_error(f"Erreur inattendue :\n{e}")
-
 
 # ─────────────────────────────────────────────
 #  2. CONTRAT COMMERCIAL
@@ -578,7 +637,7 @@ class CommercialForm(BaseForm):
             r += 1
             make_combo(self, self.ty_pi_bail, ["CNI", "PASSEPORT"], r, 0)
             make_entry(self, self.nu_pi_bail, r, 1, placeholder="Numéro de la pièce")
-            make_entry(self, self.da_de_bail, r, 2, placeholder="jj/mm/aaaa")
+            make_date_picker(self, self.da_de_bail, r, 2)
             r += 1
         
         r = make_section_header(self, "Informations Locataire", r, 0)+1
@@ -605,7 +664,7 @@ class CommercialForm(BaseForm):
         r += 1
         make_combo(self, self.ty_pi, ["CNI", "PASSEPORT"], r, 0)
         make_entry(self, self.nu_pi, r, 1, placeholder="Numéro de la pièce")
-        make_entry(self, self.da_de, r, 2, placeholder="jj/mm/aaaa")
+        make_date_picker(self, self.da_de, r, 2)
         r += 1
 
         r = make_section_header(self, "Détails du Contrat Commercial", r, 0)
@@ -671,7 +730,8 @@ class CommercialForm(BaseForm):
         if not self.no_bail.get().strip(): errors.append("Nom bailleur requis")
         if not self.pr_loc.get().strip():  errors.append("Prénom locataire requis")
         if not self.no_loc.get().strip():  errors.append("Nom locataire requis")
-        if not self.nu_pi.get().strip():   errors.append("N° pièce requis")
+        if not self.nu_pi.get().strip():   errors.append("N° pièce locataire requis")
+        if(self.is_document_officiel == False and not self.nu_pi_bail.get().strip()): errors.append("N° pièce bailleur requis")
         if not validate_date(self.da_de.get()):
             errors.append("Date délivrance invalide (jj/mm/aaaa)")
         if not validate_date(self.da_ef.get()):
@@ -683,14 +743,17 @@ class CommercialForm(BaseForm):
             montant_avance  = montant_mensuel * mois_avance
         except ValueError as e:
             errors.append(str(e))
-            montant_mensuel = mois_avance = duree = montant_avance = 0
+            montant_mensuel = mois_avance = montant_avance = 0
 
         if errors:
             show_error("\n".join(f"• {e}" for e in errors))
             return
 
         try:
-            doc = DocxTemplate(get_template_path("Commercial_py.docx"))
+            if(self.is_document_officiel == True):
+                doc = DocxTemplate(get_template_path("Commercial_py.docx"))
+            else:
+                doc = DocxTemplate(get_template_path("Commercial_anonyme_py.docx"))
             context = {
                 "civilite_bail": self.cv_bail.get(),
                 "prenom_bail":   set_first_letter_uppercase(self.pr_bail.get().strip().title()),
@@ -719,13 +782,19 @@ class CommercialForm(BaseForm):
                 "local": self.tb_loc.get("0.0", END).strip(),
             }
             if(self.is_document_officiel == False):
-                context["type_piece_bail"] = self.ty_pi_bail.get().strip(),
-                context["num_piece_bail"] = self.nu_pi_bail.get().strip(),
-                context["date_delivrance_bail"] = self.da_de_bail.get().strip(),
+                context["type_piece_bail"] = self.ty_pi_bail.get()
+                context["num_piece_bail"] = self.nu_pi_bail.get().strip()
+                context["date_delivrance_bail"] = self.da_de_bail.get().strip()
 
             doc.render(context)
-            out = save_document(doc, self.pr_loc.get().strip(),
-                                self.no_loc.get().strip(), "Commercial")
+
+            if(self.is_document_officiel == True):
+                out = save_document(doc, self.pr_loc.get().strip(),
+                                    self.no_loc.get().strip(), "Commercial", "CO")
+            else:
+                out = save_document(doc, self.pr_loc.get().strip(),
+                                    self.no_loc.get().strip(), "Commercial", "CA")
+                
             show_success(f"Contrat commercial généré :\n{out}")
 
         except FileNotFoundError:
@@ -744,11 +813,13 @@ class GeranceForm(BaseForm):
 
     def _build(self):
         r = 0
-        r = make_section_header(self, "👤 Informations du Mandant", r, 0)
+        r = make_section_header(self, "Informations du Mandant", r, 0)
 
         self.cv_bail = StringVar(value="M.")
         self.pr_bail = StringVar()
         self.no_bail = StringVar()
+        self.da_ef = StringVar()
+        self.da_crt  = StringVar()
 
         make_label(self, "Civilité", r, 0)
         make_label(self, "Prénom", r, 1)
@@ -759,12 +830,12 @@ class GeranceForm(BaseForm):
         make_entry(self, self.no_bail, r, 2, placeholder="ex: Fall")
         r += 1
 
-        make_label(self, "Adresse", r, 0, columnspan=2)
+        make_label(self, "Adresse", r, 1, columnspan=2)
         r += 1
-        self.tb_adr = make_textbox(self, r, 0, height=80, columnspan=4)
+        self.tb_adr = make_textbox(self, r, 1, height=80, columnspan=1)
         r += 1
 
-        r = make_section_header(self, "🪪 Pièce d'Identité", r, 0)
+        r = make_section_header(self, "Pièce d'Identité", r, 0)
 
         self.ty_pi = StringVar(value="CNI")
         self.nu_pi = StringVar()
@@ -776,15 +847,20 @@ class GeranceForm(BaseForm):
         r += 1
         make_combo(self, self.ty_pi, ["CNI", "PASSEPORT"], r, 0)
         make_entry(self, self.nu_pi, r, 1, placeholder="Numéro de la pièce")
-        make_entry(self, self.da_de, r, 2, placeholder="jj/mm/aaaa")
+        make_date_picker(self, self.da_de, r, 2)
         r += 1
 
-        r = make_section_header(self, "📅 Date de Prise d'Effet", r, 0)
+        r = make_section_header(self, "Date d'effet", r, 0)
 
-        self.da_ef = StringVar()
-        make_label(self, "Date d'effet du mandat", r, 0)
+        make_label(self, "Date de création", r, 0)
+        make_label(self, "Date d'effet", r, 2)
         r += 1
-        make_entry(self, self.da_ef, r, 0, placeholder="jj/mm/aaaa")
+        make_date_picker(self, self.da_crt, r, 0)
+        make_date_picker(self, self.da_ef, r, 2)
+        r += 1
+
+        r = make_section_header(self, "Période du Contrat", r, 0)
+        self.date_range = make_date_range(self, row=r)
         r += 1
 
         self._btn_row(self, r, self._create, self._reset)
@@ -792,7 +868,8 @@ class GeranceForm(BaseForm):
     def _reset(self):
         self.cv_bail.set("M.")
         self.ty_pi.set("CNI")
-        for v in (self.pr_bail, self.no_bail, self.nu_pi, self.da_de, self.da_ef):
+        for v in (self.pr_bail, self.no_bail, self.nu_pi, self.da_de, self.da_ef, 
+                  self.da_ef):
             v.set("")
         self.tb_adr.delete("0.0", END)
 
@@ -814,19 +891,24 @@ class GeranceForm(BaseForm):
             doc = DocxTemplate(get_template_path("gerance_py.docx"))
             context = {
                 "civilite":       self.cv_bail.get(),
-                "prenom":         self.pr_bail.get().strip().title(),
-                "nom":            self.no_bail.get().strip().upper(),
-                "type_piece":     self.ty_pi.get(),
+                "prenom":         set_first_letter_uppercase(self.pr_bail.get().strip().title()),
+                "nom":            set_first_letter_uppercase(self.no_bail.get().strip().upper()),
+                "type_piece":     "de la CNI" if self.ty_pi.get() == "CNI" else "du PSPT",
                 "num_piece":      self.nu_pi.get().strip(),
                 "date_delivrance": self.da_de.get().strip(),
                 "date_effet":      self.da_ef.get().strip(),
+                "date_creation":      self.da_crt.get().strip(),
                 "adresse":         self.tb_adr.get("0.0", END).strip(),
+                "duree": str(self.date_range["duree"].get()).zfill(2),
+                "duree_lettre": nw(self.date_range["duree"].get(), lang="fr"),
+                "date_debut": self.date_range["date_debut"].get(),
+                "date_fin": self.date_range["date_fin"].get(),
+                "unite": "ans" if self.date_range["unite"].get() == "annee" else "mois",
             }
             doc.render(context)
             out = save_document(doc, self.pr_bail.get().strip(),
-                                self.no_bail.get().strip(), "Gerance")
+                                self.no_bail.get().strip(), "Gerance", "MG")
             show_success(f"Mandat de gérance généré :\n{out}")
-            self._reset()
         except FileNotFoundError:
             show_error("Template 'gerance_py.docx' introuvable dans le dossier de l'application.")
         except Exception as e:
@@ -843,7 +925,7 @@ class ProcurationForm(BaseForm):
 
     def _build(self):
         r = 0
-        r = make_section_header(self, "👤 Informations du Mandant", r, 0)
+        r = make_section_header(self, "Informations du Mandant", r, 0)
 
         self.cv_bail = StringVar(value="M.")
         self.pr_bail = StringVar()
@@ -858,12 +940,12 @@ class ProcurationForm(BaseForm):
         make_entry(self, self.no_bail, r, 2, placeholder="ex: Mbaye")
         r += 1
 
-        make_label(self, "Adresse", r, 0, columnspan=2)
+        make_label(self, "Adresse", r, 1, columnspan=2)
         r += 1
-        self.tb_adr = make_textbox(self, r, 0, height=80, columnspan=4)
+        self.tb_adr = make_textbox(self, r, 1, height=80, columnspan=1)
         r += 1
 
-        r = make_section_header(self, "🪪 Pièce d'Identité", r, 0)
+        r = make_section_header(self, "Pièce d'Identité", r, 0)
 
         self.ty_pi = StringVar(value="CNI")
         self.nu_pi = StringVar()
@@ -875,15 +957,15 @@ class ProcurationForm(BaseForm):
         r += 1
         make_combo(self, self.ty_pi, ["CNI", "PASSEPORT"], r, 0)
         make_entry(self, self.nu_pi, r, 1, placeholder="Numéro de la pièce")
-        make_entry(self, self.da_de, r, 2, placeholder="jj/mm/aaaa")
+        make_date_picker(self, self.da_de, r, 2)
         r += 1
 
-        r = make_section_header(self, "📅 Date de Prise d'Effet", r, 0)
+        r = make_section_header(self, "Date de Prise d'effet", r, 0)
 
-        self.da_ef = StringVar()
-        make_label(self, "Date d'effet de la procuration", r, 0)
+        self.da_crt = StringVar()
+        make_label(self, "Date de création ", r, 0)
         r += 1
-        make_entry(self, self.da_ef, r, 0, placeholder="jj/mm/aaaa")
+        make_date_picker(self, self.da_crt, r, 0)
         r += 1
 
         self._btn_row(self, r, self._create, self._reset)
@@ -891,7 +973,7 @@ class ProcurationForm(BaseForm):
     def _reset(self):
         self.cv_bail.set("M.")
         self.ty_pi.set("CNI")
-        for v in (self.pr_bail, self.no_bail, self.nu_pi, self.da_de, self.da_ef):
+        for v in (self.pr_bail, self.no_bail, self.nu_pi, self.da_de, self.da_crt):
             v.set("")
         self.tb_adr.delete("0.0", END)
 
@@ -902,7 +984,7 @@ class ProcurationForm(BaseForm):
         if not self.nu_pi.get().strip():   errors.append("N° pièce requis")
         if not validate_date(self.da_de.get()):
             errors.append("Date délivrance invalide (jj/mm/aaaa)")
-        if not validate_date(self.da_ef.get()):
+        if not validate_date(self.da_crt.get()):
             errors.append("Date d'effet invalide (jj/mm/aaaa)")
 
         if errors:
@@ -913,21 +995,129 @@ class ProcurationForm(BaseForm):
             doc = DocxTemplate(get_template_path("procuration_py.docx"))
             context = {
                 "civilite":        self.cv_bail.get(),
-                "prenom":          self.pr_bail.get().strip().title(),
-                "nom":             self.no_bail.get().strip().upper(),
-                "type_piece":      self.ty_pi.get(),
+                "prenom":          set_first_letter_uppercase(self.pr_bail.get().strip().title()),
+                "nom":             set_first_letter_uppercase(self.no_bail.get().strip().upper()),
+                "type_piece":      "de la CNI" if self.ty_pi.get() == "CNI" else "du PSPT",
                 "num_piece":       self.nu_pi.get().strip(),
                 "date_delivrance": self.da_de.get().strip(),
-                "date_effet":      self.da_ef.get().strip(),
+                "date_creation":   self.da_crt.get().strip(),
                 "adresse":         self.tb_adr.get("0.0", END).strip(),
             }
             doc.render(context)
             out = save_document(doc, self.pr_bail.get().strip(),
-                                self.no_bail.get().strip(), "Procuration")
+                                self.no_bail.get().strip(), "Procuration", "PO")
             show_success(f"Procuration générée :\n{out}")
-            self._reset()
         except FileNotFoundError:
             show_error("Template 'procuration_py.docx' introuvable dans le dossier de l'application.")
+        except Exception as e:
+            show_error(f"Erreur inattendue :\n{e}")
+
+
+# ─────────────────────────────────────────────
+#  4. MISE EN DEMEURE
+# ─────────────────────────────────────────────
+class MiseEnDemeureForm(BaseForm):
+    def __init__(self, master):
+        super().__init__(master)
+        self._build()
+
+    def _build(self):
+        r = 0
+        r = make_section_header(self, "Informations locataire", r, 0)
+
+        self.cv_loc = StringVar(value="M.")
+        self.pr_loc = StringVar()
+        self.no_loc = StringVar()
+        self.mon_du = StringVar()
+        self.mois_du = StringVar()
+        self.da_crt = StringVar()
+
+        make_label(self, "Civilité", r, 0)
+        make_label(self, "Prénom", r, 1)
+        make_label(self, "Nom", r, 2)
+        r += 1
+        make_combo(self, self.cv_loc, ["M.", "Mme"], r, 0)
+        make_entry(self, self.pr_loc, r, 1, placeholder="ex: Cheikh")
+        make_entry(self, self.no_loc, r, 2, placeholder="ex: Mbaye")
+        r += 1
+
+        make_label(self, "Adresse", r, 1, columnspan=2)
+        r += 1
+        self.tb_adr = make_textbox(self, r, 1, height=80, columnspan=1)
+        r += 1
+
+
+        r = make_section_header(self, "Période de la sommation", r, 0)
+        make_label(self, "Date de création ", r, 0)
+        r += 1
+        make_date_picker(self, self.da_crt, r, 0)
+        r += 1
+
+        r = make_section_header(self, "Information de redevance", r, 0)
+        make_label(self, "Montant", r, 0)
+        make_label(self, "Nombre de mois", r, 2)
+        r += 1
+
+        make_entry(self, self.mon_du, r, 0, placeholder="200000")
+        make_entry(self, self.mois_du, r, 2, placeholder="2")
+        r += 1
+
+        r = make_section_header(self, "Détails des mois dus", r, 0)
+        make_label(self, "Mois dus", r, 0, columnspan=2)
+        r += 1
+        self.li_mois_du = make_textbox(self, r, 0, height=80, columnspan=4)
+        r += 1
+
+        self._btn_row(self, r, self._create, self._reset)
+
+    def _reset(self):
+        self.cv_loc.set("M.")
+        for v in (self.pr_loc, self.no_loc, self.da_crt, self.mon_du, self.mois_du):
+            v.set("")
+        self.tb_adr.delete("0.0", END)
+        self.li_mois_du.delete("0.0", END)
+
+    def _create(self):
+        errors = []
+        if not self.pr_loc.get().strip(): errors.append("Prénom requis")
+        if not self.no_loc.get().strip(): errors.append("Nom requis")
+        if not self.mois_du.get().strip(): errors.append("Nombre de mois dû requis")
+        if not self.mon_du.get().strip(): errors.append("Montant dû requis")
+        if not validate_date(self.da_crt.get()):
+            errors.append("Date d'effet invalide (jj/mm/aaaa)")
+        
+        try:
+            montant_du = safe_int(self.mon_du.get(), "Montant")
+            mois_du     = safe_int(self.mois_du.get(), "Mois dus")
+        except ValueError as e:
+            errors.append(str(e))
+            montant_du = mois_du = 0
+
+        if errors:
+            show_error("\n".join(f"• {e}" for e in errors))
+            return
+    
+        try:
+            doc = DocxTemplate(get_template_path("mise_en_demeure_py.docx"))
+            context = {
+                "civilite":        self.cv_loc.get(),
+                "prenom":          set_first_letter_uppercase(self.pr_loc.get().strip().title()),
+                "nom":             set_first_letter_uppercase(self.no_loc.get().strip().upper()),
+                "date_creation":   self.da_crt.get().strip(),
+                "adresse":         self.tb_adr.get("0.0", END).strip(),
+                "montant_du_lettre": nw(montant_du, lang="fr"),
+                "montant_du": f"{montant_du:,}".replace(",", " "),
+                "mois_du": str(mois_du).zfill(2),
+                "mois_du_lettre": nw(mois_du, lang="fr"),
+                "liste_mois_du": get_month_in_letter(self.li_mois_du.get("0.0", END).strip()),
+                "complete_civilite" : "Monsieur" if self.cv_loc.get() == "M." else "Madame"
+            }
+            doc.render(context)
+            out = save_document(doc, self.pr_loc.get().strip(),
+                                self.no_loc.get().strip(), "MiseEnDemeure", "MED")
+            show_success(f"Mise en demeure générée :\n{out}")
+        except FileNotFoundError:
+            show_error("Template 'mise_en_demeure_py.docx' introuvable dans le dossier de l'application.")
         except Exception as e:
             show_error(f"Erreur inattendue :\n{e}")
 
@@ -1097,8 +1287,10 @@ class ABLSApp(ctk.CTk):
     PAGES_OFFICIEL = [
         ("Habitation",  partial(HabitationForm,  is_document_officiel=True)),
         ("Commercial",  partial(CommercialForm,   is_document_officiel=True)),
+        ("Mise en demeure", partial(MiseEnDemeureForm)),
         ("Gérance",     partial(GeranceForm)),
         ("Procuration", partial(ProcurationForm)),
+        
     ]
     PAGES_ANONYME = [
         ("Habitation",  partial(HabitationForm,  is_document_officiel=False)),
@@ -1242,3 +1434,4 @@ class ABLSApp(ctk.CTk):
 if __name__ == "__main__":
     app = ABLSApp()
     app.mainloop()
+

@@ -1,4 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
+import os
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 block_cipher = None
 
@@ -6,13 +8,23 @@ a = Analysis(
     ['abls_app.py'],
     pathex=[],
     binaries=[],
-    datas=[('documents_references', 'documents_references')],
+    datas=[
+        ('documents_references', 'documents_references'),
+        *collect_data_files('babel'),       # fichiers .dat de localisation
+        *collect_data_files('tkcalendar'),  # fichiers tkcalendar
+    ],
     hiddenimports=[
         'docx',
         'docxtpl',
         'lxml',
         'lxml.etree',
         'lxml._elementpath',
+        'babel.numbers',
+        'babel.dates',
+        'babel.core',
+        'babel.localedata',
+        *collect_submodules('babel'),       # tous les sous-modules babel
+        *collect_submodules('tkcalendar'),
     ],
     hookspath=[],
     hooksconfig={},
@@ -33,7 +45,7 @@ exe = EXE(
     a.zipfiles,
     a.datas,
     [],
-    name='ABLS_DOC',
+    name='ABLS DOCUMENTS',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -46,4 +58,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon='icones\\img1.ico',
 )
