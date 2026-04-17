@@ -43,38 +43,58 @@ ctk.set_default_color_theme("dark-blue")
 #  UTILITY HELPERS
 # ─────────────────────────────────────────────
 
+def correction_linguistique(value):
+    value = value.strip()
+
+    voyelles = ("a", "e", "i", "o", "u", "h", "A", "E", "I", "O", "U", "H")
+
+    # on ajoute "d'" si le mot commence par voyelle
+    if value.startswith(voyelles):
+        return f"d'{value}"
+
+    return f"de {value}"
+
 def get_month_in_letter(list_month_number):
-    list_month_number = list_month_number.split(",")
+    list_month_per_year = list_month_number.split("+")
 
     dict_month = {
-        "1": "Janvier",
-        "2": "Février",
-        "3": "Mars",
-        "4": "Avril",
-        "5": "Mai",
-        "6": "Juin",
-        "7": "Juillet",
-        "8": "Août",
-        "9": "Septembre",
+        "01": "Janvier",
+        "02": "Février",
+        "03": "Mars",
+        "04": "Avril",
+        "05": "Mai",
+        "06": "Juin",
+        "07": "Juillet",
+        "08": "Août",
+        "09": "Septembre",
         "10": "Octobre",
         "11": "Novembre",
         "12": "Décembre"
     }
 
-    list_month_letter = []
+    result = []
 
-    for i in list_month_number:
-        i = i.strip()
-        if i not in dict_month:
-            raise ValueError(
-                "La liste des mois est incorrecte. "
-                "Veuillez saisir uniquement des nombres entre 1 et 12.\n"
-                "Exemple: 2,5,6,8"
-            )
+    for item in list_month_per_year:
+        months_part, year = item.split("/")
 
-        list_month_letter.append(dict_month[i])
+        if len(year) != 4 or not year.isdigit():
+            raise ValueError("Année invalide (4 chiffres requis).")
 
-    return ", ".join(list_month_letter)
+        months = months_part.split(",")
+
+        months_letters = []
+
+        for month in months:
+            month = month.strip().zfill(2)
+
+            if month not in dict_month:
+                raise ValueError("Mois invalide (1 à 12).")
+
+            months_letters.append(dict_month[month])
+
+        result.append(", ".join(months_letters) + f" /{year}")
+
+    return ", ".join(result)
 
 def validate_date(date_str):
     """Accepts dd/mm/yyyy or dd-mm-yyyy."""
@@ -137,6 +157,8 @@ def save_document(doc, prenom, nom, prefix, type_doc):
         type_doc_dir = os.path.join(document_dir, "Procurations")
     elif(type_doc == "MG"):
         type_doc_dir = os.path.join(document_dir, "Mandats gerances")
+    elif(type_doc == "RD"):
+        type_doc_dir = os.path.join(document_dir, "Reconnaissance dette")
     else:
         show_error("Type document inexistant")
 
@@ -397,7 +419,6 @@ class BaseForm(ctk.CTkScrollableFrame):
                       height=42, border_width=1,
                       border_color=BORDER_COLOR).grid(row=0, column=2, padx=8, sticky="ew")
 
-
 # ─────────────────────────────────────────────
 #  1. CONTRAT HABITATION
 # ─────────────────────────────────────────────
@@ -500,7 +521,6 @@ class HabitationForm(BaseForm):
         # make_date_picker(self, self.da_fin, r, 2)
         # make_entry(self, self.da_fin,  r, 2, placeholder="jj/mm/aaaa")
         r += 1
-
         make_label(self, "Date de création", r, 0)
         make_label(self, "Date d'effet", r, 2)
         r += 1
@@ -548,6 +568,7 @@ class HabitationForm(BaseForm):
         if not self.no_loc.get().strip():  errors.append("Nom locataire requis")
         if not self.nu_pi.get().strip():   errors.append("N° pièce locataire requis")
         if not self.tb_adr.get("0.0", END).strip(): errors.append("Adresse requise")
+        if not self.tb_loc.get("0.0", END).strip(): errors.append("Local requis")
         if(self.is_document_officiel == False and not self.nu_pi_bail.get().strip()): errors.append("N° pièce bailleur requis")
         if not validate_date(self.da_de.get()):
             errors.append("Date délivrance invalide (jj/mm/aaaa)")
@@ -750,6 +771,7 @@ class CommercialForm(BaseForm):
         if not self.nu_pi.get().strip():   errors.append("N° pièce locataire requis")
         if not self.tb_adr_bien.get("0.0", END).strip(): errors.append("Adresse du local requise")
         if not self.tb_adr_loc.get("0.0", END).strip(): errors.append("Adresse du locataire requise")
+        if not self.tb_loc.get("0.0", END).strip(): errors.append("Local requis")
         if(self.is_document_officiel == False and not self.nu_pi_bail.get().strip()): errors.append("N° pièce bailleur requis")
         if not validate_date(self.da_de.get()):
             errors.append("Date délivrance invalide (jj/mm/aaaa)")
@@ -1078,7 +1100,7 @@ class MiseEnDemeureForm(BaseForm):
         make_label(self, "Montant", r, 0)
         make_label(self, "Nombre de mois", r, 2)
         r += 1
-
+        
         make_entry(self, self.mon_du, r, 0, placeholder="200000")
         make_entry(self, self.mois_du, r, 2, placeholder="2")
         r += 1
@@ -1147,6 +1169,174 @@ class MiseEnDemeureForm(BaseForm):
             show_error(f"Erreur inattendue :\n{e}")
 
 
+# ─────────────────────────────────────────────
+#  4. Recconnaissance de dette
+# ─────────────────────────────────────────────
+class ReconnaissDetteForm(BaseForm):
+    def __init__(self, master):
+        super().__init__(master)
+        self._build()
+
+    def _build(self):
+        r = 0
+        r = make_section_header(self, "Informations créancier", r, 0)
+
+        self.cv_bail = StringVar(value="M.")
+        self.pr_bail = StringVar()
+        self.no_bail = StringVar()
+        # self.ty_pi_bail  = StringVar(value="CNI")
+        # self.nu_pi_bail  = StringVar()
+        # self.da_de_bail  = StringVar()
+
+        make_label(self, "Civilité", r, 0)
+        make_label(self, "Prénom", r, 1)
+        make_label(self, "Nom", r, 2)
+        r += 1
+        make_combo(self, self.cv_bail, ["M.", "Mme"], r, 0)
+        make_entry(self, self.pr_bail, r, 1, placeholder="ex: Mamadou")
+        make_entry(self, self.no_bail, r, 2, placeholder="ex: Diallo")
+        r += 1
+
+        # make_label(self, "Type de pièce", r, 0)
+        # make_label(self, "N° pièce", r, 1)
+        # make_label(self, "Date délivrance", r, 2)
+        # r += 1
+        # make_combo(self, self.ty_pi_bail, ["CNI", "PASSEPORT"], r, 0)
+        # make_entry(self, self.nu_pi_bail, r, 1, placeholder="Numéro de la pièce")
+        # make_date_picker(self, self.da_de_bail, r, 2)
+        # r += 1
+
+        r = make_section_header(self, "Informations déditeur", r, 0)
+
+        self.cv_loc = StringVar(value="M.")
+        self.pr_loc = StringVar()
+        self.no_loc = StringVar()
+        self.ty_pi  = StringVar(value="CNI")
+        self.nu_pi  = StringVar()
+        self.da_de  = StringVar()
+
+        make_label(self, "Civilité", r, 0)
+        make_label(self, "Prénom", r, 1)
+        make_label(self, "Nom", r, 2)
+        r += 1
+        make_combo(self, self.cv_loc, ["M.", "Mme"], r, 0)
+        make_entry(self, self.pr_loc, r, 1, placeholder="ex: Fatou")
+        make_entry(self, self.no_loc, r, 2, placeholder="ex: Ndiaye")
+        r += 1
+
+        make_label(self, "Type de pièce", r, 0)
+        make_label(self, "N° pièce", r, 1)
+        make_label(self, "Date délivrance", r, 2)
+        r += 1
+        make_combo(self, self.ty_pi, ["CNI", "PASSEPORT"], r, 0)
+        make_entry(self, self.nu_pi, r, 1, placeholder="Numéro de la pièce")
+        # make_entry(self, self.da_de, r, 2, placeholder="jj/mm/aaaa")
+        make_date_picker(self, self.da_de, r, 2)
+        r += 1
+
+        r = make_section_header(self, "Informations local", r, 0)
+    
+        make_label(self, "Adresse du bien", r, 0)
+        make_label(self, "Description du local", r, 2)
+        r += 1
+        self.tb_adr = make_textbox(self, r, 0, height=80)
+        self.tb_loc = make_textbox(self, r, 2, height=80)
+        r += 1
+
+        r = make_section_header(self, "Evaluation dette", r, 0)
+        
+        self.mo_du  = StringVar()
+        self.mois_du = StringVar()
+
+        make_label(self, "Montant dû (FCFA)", r, 0)
+        make_label(self, "Nombre de mois", r, 2)
+        r += 1
+        
+        make_entry(self, self.mo_du,  r, 0, placeholder="ex: 75000")
+        make_entry(self, self.mois_du, r, 2, placeholder="2")
+        r += 1
+
+        r = make_section_header(self, "Période de la reconnaissance", r, 0)
+
+        self.da_crt  = StringVar()
+        make_label(self, "Date de création", r, 0)
+        r += 1
+        make_date_picker(self, self.da_crt, r, 0)
+        r += 1
+
+        r += 1
+        self._btn_row(self, r, self._create, self._reset)
+
+    def _reset(self):
+        for v in (self.cv_bail, self.cv_loc):
+            v.set("M.")
+        self.ty_pi.set("CNI")
+        self.ty_pi_bail.set("CNI")
+        for v in (self.pr_bail, self.no_bail,
+                   self.pr_loc, self.no_loc, self.nu_pi, self.da_de, self.mo_du,
+                  self.da_crt,):
+            v.set("")
+        
+        self.tb_adr.delete("0.0", END)
+        self.tb_loc.delete("0.0", END)
+
+    def _create(self):
+        errors = []
+        if not self.pr_bail.get().strip(): errors.append("Prénom bailleur requis")
+        if not self.no_bail.get().strip(): errors.append("Nom bailleur requis")
+        if not self.pr_loc.get().strip():  errors.append("Prénom locataire requis")
+        if not self.no_loc.get().strip():  errors.append("Nom locataire requis")
+        if not self.nu_pi.get().strip():   errors.append("N° pièce locataire requis")
+        if not self.tb_adr.get("0.0", END).strip(): errors.append("Adresse requise")
+        if not self.mois_du.get().strip(): errors.append("Nombre de mois dû requis")
+
+        try:
+            montant_du = safe_int(self.mo_du.get(), "Montant dû")
+            mois_du     = safe_int(self.mois_du.get().strip(), "Mois dus")
+        except ValueError as e:
+            errors.append(str(e))
+            montant_du = mois_du = 0
+
+        if errors:
+            show_error("\n".join(f"• {e}" for e in errors))
+            return
+
+        try:
+
+            doc = DocxTemplate(get_template_path("ReconnaissanceDette_py.docx"))
+            context = {
+                "civilite_bail": self.cv_bail.get(),
+                "prenom_bail":   set_first_letter_uppercase(self.pr_bail.get().strip().title()),
+                "nom_bail":      set_first_letter_uppercase(self.no_bail.get().strip().upper()),
+                # "type_piece_bail": self.ty_pi_bail.get(),
+                # "num_piece_bail": self.nu_pi_bail.get().strip(),
+                # "date_delivrance_bail": self.da_de_bail.get().strip(),
+                "civilite_loc":  self.cv_loc.get(),
+                "prenom_loc":    set_first_letter_uppercase(self.pr_loc.get().strip().title()),
+                "nom_loc":       set_first_letter_uppercase(self.no_loc.get().strip().upper()),
+                "type_piece":    "de la CNI" if self.ty_pi.get() == "CNI" else "du PSPT",
+                "num_piece":     self.nu_pi.get().strip(),
+                "date_delivrance": self.da_de.get().strip(),
+                "montant_du": f"{montant_du:,}".replace(",", " "),
+                "montant_du_lettre": nw(montant_du, lang="fr"),
+                "mois_du": str(mois_du).zfill(2),
+                "mois_du_lettre": nw(mois_du, lang="fr"),
+                "date_creation": self.da_crt.get().strip(),
+                "adresse": self.tb_adr.get("0.0", END).strip(),
+                "local":   correction_linguistique(self.tb_loc.get("0.0", END)),
+            }
+                
+
+            doc.render(context)
+            out = save_document(doc, self.pr_loc.get().strip(),
+                                self.no_loc.get().strip(), "ReconnaissanceDette", "RD")
+
+            show_success(f"Reconnaissance de dette générée :\n{out}")
+            # self._reset()
+        except FileNotFoundError:
+            show_error("Template 'ReconnaissanceDette_py.docx' introuvable dans le dossier de l'application.")
+        except Exception as e:
+            show_error(f"Erreur inattendue :\n{e}")
 # ─────────────────────────────────────────────
 #  MAIN APPLICATION WINDOW
 # ─────────────────────────────────────────────
@@ -1315,6 +1505,7 @@ class ABLSApp(ctk.CTk):
         ("Mise en demeure", partial(MiseEnDemeureForm)),
         ("Gérance",     partial(GeranceForm)),
         ("Procuration", partial(ProcurationForm)),
+        ("Reconnaisance de dette", partial(ReconnaissDetteForm)),
         
     ]
     PAGES_ANONYME = [
